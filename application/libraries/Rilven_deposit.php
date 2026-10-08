@@ -221,7 +221,9 @@ class Rilven_deposit {
             'amount'            => $amount,
             'localAmount'       => $amount,
             'currencyRate'      => 1,
-            'date'              => substr($date, 0, 10),
+            // The moment the money was taken, in UTC. It used to be cut to the day, so every
+            // payment in Rilven read 00:00 and a till's day could not be told apart by hour.
+            'date'              => $this->instant($date),
             // 1 bank, 2 cash -- the route turns this into the document type the posting rule is
             // found by, so it has to agree with the rule chosen above.
             'sourceType'        => $destination['kind'] === 'cash-machine' ? 2 : 1,
@@ -535,6 +537,27 @@ class Rilven_deposit {
             return 0;
         }
         return (int) round(((float) $raw) * 10000);
+    }
+
+    /**
+     * A CMS wall-clock time as UTC, by rilven_source_timezone -- the same conversion the sale
+     * register applies to a case's dates (CMS 12:55 Tbilisi is 08:55 UTC). Unconfigured, the value
+     * goes as the CMS holds it.
+     */
+    private function instant($local)
+    {
+        $zone = trim((string) $this->client->cfg('rilven_source_timezone', ''));
+        if ($zone === '') {
+            return $local;
+        }
+        try {
+            $dt = new DateTime($local, new DateTimeZone($zone));
+            $dt->setTimezone(new DateTimeZone('UTC'));
+            return $dt->format('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            log_message('error', 'rilven: cannot convert ' . $local . ' from ' . $zone . ' to UTC: ' . $e->getMessage());
+            return $local;
+        }
     }
 
     private function timestamp($raw)
