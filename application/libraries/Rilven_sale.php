@@ -516,6 +516,17 @@ class Rilven_sale
                 . ' have raised the accrual above the case');
             $discount = 0;
         }
+        // Nor can a discount be larger than the line, for the same reason the other way round: the
+        // line would accrue NEGATIVE revenue. Case 156451 (2026-02-26) had a consultation repriced
+        // to 0 with its old 60.00 discount left behind; the CMS counted the line as 0, Rilven as
+        // -60.00, and the ledger credited 6110 with minus sixty. The CMS total is the truth, so the
+        // discount is cut to what the line holds.
+        if ($discount > $out['subtotal']) {
+            log_message('error', 'rilven: item ' . (isset($item->id) ? $item->id : '?')
+                . ' has a discount (' . $item->item_discount . ') above its subtotal ('
+                . (isset($item->subtotal) ? $item->subtotal : '0') . '), cut to the subtotal');
+            $discount = max(0, $out['subtotal']);
+        }
         $out['discount'] = $discount;
         return $out;
     }
