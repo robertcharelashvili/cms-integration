@@ -1123,6 +1123,29 @@ class Rilven
                 }
 
                 $mapped = $register->map($row, $refs);
+
+                // A case that was sent once and has since lost every service line accrues
+                // nothing, yet its document over there still claims the money. It is taken back
+                // the way a case that left scope is: unposted, then deleted. Refusing it instead
+                // left four LJ cases (2026-09/10, 50-142 GEL each) as revenue in Rilven that the
+                // clinic had cancelled. A case never sent has nothing to take back and is still
+                // refused below.
+                if ($mapped['error'] === 'case-has-no-service-lines' && (int) $entry->rilven_id > 0) {
+                    $gone = $this->withdraw($register, $entry);
+                    if ($gone['retryable']) {
+                        $this->bump($entry->id, $gone['error']);
+                        $summary['retrying']++;
+                        $this->refuse($entry->external_id, $gone['error']);
+                        continue;
+                    }
+                    $this->finish($entry->id, self::GIVEN_UP, NULL,
+                        $gone['error'] === '' ? 'case-has-no-service-lines' : 'case-emptied: ' . $gone['error'],
+                        NULL, NULL);
+                    $summary['rejected']++;
+                    $this->refuse($entry->external_id, 'case emptied: ' . $gone['error']);
+                    continue;
+                }
+
                 if ($mapped['error'] === '') {
                     $hash = $register->hash($mapped);
                     if ($entry->payload_hash !== NULL && $entry->payload_hash === $hash) {
